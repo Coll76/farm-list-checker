@@ -1,0 +1,89 @@
+# farm-list-checker
+
+Coffee buyers selling into the EU have to show where each farm is and that it was not
+cleared from forest after 2020. The farm lists they receive are messy: swapped coordinates,
+outlines that cross themselves, the same field listed twice. This service takes a list as CSV
+or GeoJSON, repairs what is safe to repair, checks every plot against forest maps, and gives a
+reason for each decision.
+
+It is a small Python service. The checks run inside PostgreSQL with PostGIS.
+
+## What it checks
+
+| Problem | Result |
+| --- | --- |
+| Latitude and longitude swapped | fixed |
+| Outline crosses itself | fixed, or review if the repair splits the plot |
+| Fewer than 6 decimals | review |
+| Declared area far from the measured area | review |
+| Same farm ID, same location, or overlap above 10% | review |
+| Forest on the 2020 map | review |
+| Tree loss after 2020 | review, or blocked if the plot also had forest in 2020 |
+| Plot over 4 ha sent as a point | blocked |
+| No usable location, or outside the expected region | blocked |
+
+A plot takes its most serious result. Plots that are `ready` or `fixed` can be exported as
+GeoJSON with the property names EU TRACES uses.
+
+## Run it
+
+```bash
+docker compose up --build
+curl --data-binary @data/sample.csv 'localhost:8000/farm-lists?name=sample&region=KE'
+curl 'localhost:8000/farm-lists/1/plots?status=blocked'
+curl 'localhost:8000/farm-lists/1/ready.geojson'
+```
+
+Or against your own PostGIS database:
+
+```bash
+uv sync
+export DATABASE_URL=postgresql://...
+uv run farmcheck migrate
+uv run farmcheck load-forest data/sample_forest.geojson
+uv run farmcheck check data/sample.csv
+```
+
+Tests need a PostGIS database they can write to:
+
+```bash
+TEST_DATABASE_URL=postgresql://... uv run pytest
+```
+
+## Design choices
+
+- **The customer's data is never overwritten.** Each plot keeps the original row and the
+  location as sent. Repairs go in a separate column and are recorded as findings, so checks can
+  be run again when a rule or a map changes.
+- **One bad row does not stop the file.** It is stored as `blocked` with the reason.
+- **Text problems are found in Python, geometry problems in SQL.** Decimals can only be counted
+  before a number is parsed. Everything else runs on the whole list at once in stored procedures.
+- **A point is checked as a circle of its declared size.** Without a size it is 4 ha, the
+  default TRACES uses.
+- **A forest match asks for a review.** Maps can mistake shade trees for forest, so a match alone
+  does not block a farm.
+
+## Speed
+
+Measured on a 4-core laptop with 20,000 made-up plots and 4 forests of 20,000 corners each,
+median of 3 runs (`bench/bench.py`):
+
+| Query | Time |
+| --- | --- |
+| Forest check, whole forests | 5.63 s |
+| Forest check, forests cut up with `ST_Subdivide` | 0.45 s |
+| Overlap check with a GiST index | 1.70 s |
+| Overlap check without the index | stopped after 15 s |
+
+An index on whole forests helps little because one bounding box covers thousands of farms, and
+each of them is then compared with every corner. Small pieces let the index rule most of them
+out. Running every check on the list took 14.5 s.
+
+## Limits
+
+- The forest layer in `data/` is made up. Real use needs a real map, such as JRC Global Forest
+  Cover 2020, converted to polygons.
+- Uploads are checked during the request. Large lists would need a queue.
+- There is no login. Do not put it on the open internet as it is.
+- Regions are plain boxes, for Kenya, Uganda and Ethiopia only.
+- This is not legal advice on the EU Deforestation Regulation.

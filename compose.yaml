@@ -1,0 +1,18 @@
+services:
+  db:
+    image: postgis/postgis:16-3.5
+    environment:
+      POSTGRES_PASSWORD: local
+      POSTGRES_DB: farmcheck
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "farmcheck"]
+      interval: 3s
+      retries: 20
+  api:
+    build: .
+    command: sh -c "farmcheck migrate && gunicorn --bind 0.0.0.0:8000 --timeout 120 'farmcheck.api:create_app()'"
+    environment:
+      DATABASE_URL: postgresql://postgres:local@db/farmcheck
+    ports: ["127.0.0.1:8000:8000"]
+    depends_on:
+      db: {condition: service_healthy}
