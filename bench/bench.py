@@ -68,7 +68,11 @@ def main():
         conn.commit()
         conn.execute("SELECT setseed(0.1)")
         shapes = [forest_shape(rng, 36.8 + 0.2 * i, -0.5, args.corners) for i in range(4)]
-        collection = {"features": [{"properties": {}, "geometry": mapping(s)} for s in shapes]}
+        bbox = [36.6, -1.0, 37.6, 0.0]
+        collection = {
+            "bbox": bbox,
+            "features": [{"properties": {}, "geometry": mapping(s)} for s in shapes],
+        }
         db.load_forest(conn, collection)
         conn.execute("CREATE TEMP TABLE forest_whole (geom geometry(Polygon, 4326))")
         for shape in shapes:

@@ -13,6 +13,11 @@ services:
     command: sh -c "farmcheck migrate && gunicorn --bind 0.0.0.0:8000 --timeout 120 'farmcheck.api:create_app()'"
     environment:
       DATABASE_URL: postgresql://postgres:local@db/farmcheck
+    volumes: ["./data:/data:ro"]
     ports: ["127.0.0.1:8000:8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/health')"]
+      interval: 3s
+      retries: 20
     depends_on:
       db: {condition: service_healthy}

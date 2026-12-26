@@ -105,6 +105,14 @@ $$;
 
 
 CREATE PROCEDURE check_forest(p_list bigint, p_min_ha double precision) LANGUAGE sql AS $$
+    -- Finding no forest only means something where there is a map to look at.
+    INSERT INTO finding (plot_id, stage, rule, severity, detail)
+    SELECT p.id, 'check', 'forest_not_checked', 'review', 'The forest map does not cover this plot'
+    FROM plot p
+    WHERE p.list_id = p_list AND p.footprint IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM forest_coverage c WHERE ST_Covers(c.geom, p.footprint))
+      AND NOT EXISTS (SELECT 1 FROM finding x WHERE x.plot_id = p.id AND x.rule = 'outside_region');
+
     INSERT INTO finding (plot_id, stage, rule, severity, detail)
     SELECT id, 'check', 'forest_2020', 'review',
            format('%s ha is forest on the 2020 map', round(ha::numeric, 2))
@@ -141,6 +149,9 @@ BEGIN
 
     CALL repair_locations(p_list);
     CALL measure_plots(p_list);
+    -- The columns above were just filled in. Without fresh statistics the planner can
+    -- combine two indexes in the overlap check and take a minute instead of a second.
+    ANALYZE plot (list_id, geom, footprint);
     CALL find_duplicates(p_list);
     CALL check_forest(p_list, p_min_ha);
     UPDATE farm_list SET checked_at = now() WHERE id = p_list;

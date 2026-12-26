@@ -48,6 +48,11 @@ CREATE TABLE forest_loss (
 );
 CREATE INDEX forest_loss_geom_idx ON forest_loss USING gist (geom);
 
+-- The area the loaded maps describe. No forest outside it means nobody looked.
+CREATE TABLE forest_coverage (
+    geom  geometry(Polygon, 4326) NOT NULL
+);
+
 CREATE VIEW plot_status AS
 SELECT p.id AS plot_id,
        p.list_id,

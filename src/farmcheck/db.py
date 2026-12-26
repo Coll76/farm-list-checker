@@ -41,11 +41,20 @@ def migrate(conn: psycopg.Connection) -> list[str]:
 def load_forest(conn: psycopg.Connection, collection: dict) -> int:
     """Replace the forest layers. Features with a year are tree loss, others 2020 forest.
 
+    The collection needs a bbox (west, south, east, north) saying what area was mapped.
+    Plots outside it are sent for review, because no forest there means nobody looked.
+
     One forest can have a hundred thousand corners, and every plot near it would pay for
     all of them. ST_Subdivide cuts it into pieces the index can tell apart.
     """
+    bbox = collection.get("bbox")
+    if not bbox or len(bbox) != 4:
+        raise ValueError("The forest file needs a bbox of west, south, east, north")
     with conn.transaction():
-        conn.execute("TRUNCATE forest_2020, forest_loss")
+        conn.execute("TRUNCATE forest_2020, forest_loss, forest_coverage")
+        conn.execute(
+            "INSERT INTO forest_coverage VALUES (ST_MakeEnvelope(%s, %s, %s, %s, 4326))", bbox
+        )
         for feature in collection["features"]:
             geom = json.dumps(feature["geometry"])
             year = (feature.get("properties") or {}).get("year")
@@ -56,7 +65,7 @@ def load_forest(conn: psycopg.Connection, collection: dict) -> int:
                 conn.execute(
                     f"INSERT INTO forest_loss (year, geom) SELECT %s, {pieces}", (year, geom)
                 )
-        conn.execute("ANALYZE forest_2020, forest_loss")
+        conn.execute("ANALYZE forest_2020, forest_loss, forest_coverage")
     return len(collection["features"])
 
 

@@ -30,12 +30,13 @@ def forest(conn):
     db.load_forest(
         conn,
         {
+            "bbox": [36.8, -0.7, 37.1, -0.4],
             "features": [
                 {"properties": {}, "geometry": mapping(box(36.96, -0.6, 36.98, -0.5))},
                 {"properties": {"year": 2022}, "geometry": mapping(box(36.97, -0.6, 36.98, -0.5))},
                 {"properties": {"year": 2022}, "geometry": mapping(box(36.90, -0.6, 36.91, -0.5))},
                 {"properties": {"year": 2015}, "geometry": mapping(box(36.92, -0.6, 36.93, -0.5))},
-            ]
+            ],
         },
     )
 
@@ -132,6 +133,22 @@ def test_a_point_is_checked_as_a_circle_of_its_declared_size(conn):
     )
     assert plots[1] == ("ready", {})
     assert plots[2] == ("review", {"forest_2020": "review"})
+
+
+def test_no_forest_map_means_review_not_ready(conn):
+    conn.execute("TRUNCATE forest_2020, forest_loss, forest_coverage")
+    _, plots = check(conn, outline("A1", square(36.950001, -0.560001)))
+    assert plots[1] == ("review", {"forest_not_checked": "review"})
+
+
+def test_plot_partly_outside_the_forest_map_is_not_ready(conn):
+    _, plots = check(conn, outline("A1", square(37.099501, -0.560001)))
+    assert plots[1] == ("review", {"forest_not_checked": "review"})
+
+
+def test_forest_file_must_say_what_it_covers(conn):
+    with pytest.raises(ValueError, match="bbox"):
+        db.load_forest(conn, {"features": []})
 
 
 def test_checking_again_gives_the_same_answer(conn):

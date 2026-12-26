@@ -6,6 +6,8 @@ from farmcheck.api import create_app
 
 @pytest.fixture
 def client(database):
+    with db.connect(database) as conn:
+        db.load_forest(conn, {"bbox": [36.8, -0.7, 37.1, -0.4], "features": []})
     yield create_app(database).test_client()
     with db.connect(database) as conn:
         conn.execute("DELETE FROM farm_list WHERE name = 'api test'")

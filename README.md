@@ -18,6 +18,7 @@ It is a small Python service. The checks run inside PostgreSQL with PostGIS.
 | Declared area far from the measured area | review |
 | Same farm ID, same location, or overlap above 10% | review |
 | Forest on the 2020 map | review |
+| Forest map missing, or does not cover the plot | review |
 | Tree loss after 2020 | review, or blocked if the plot also had forest in 2020 |
 | Plot over 4 ha sent as a point | blocked |
 | No usable location, or outside the expected region | blocked |
@@ -28,7 +29,8 @@ GeoJSON with the property names EU TRACES uses.
 ## Run it
 
 ```bash
-docker compose up --build
+docker compose up --build --detach --wait
+docker compose exec api farmcheck load-forest /data/sample_forest.geojson
 curl --data-binary @data/sample.csv 'localhost:8000/farm-lists?name=sample&region=KE'
 curl 'localhost:8000/farm-lists/1/plots?status=blocked'
 curl 'localhost:8000/farm-lists/1/ready.geojson'
@@ -60,6 +62,8 @@ TEST_DATABASE_URL=postgresql://... uv run pytest
   before a number is parsed. Everything else runs on the whole list at once in stored procedures.
 - **A point is checked as a circle of its declared size.** Without a size it is 4 ha, the
   default TRACES uses.
+- **No map is never a pass.** The forest file states the area it covers. A plot outside it goes
+  to review, because finding no forest there means nobody looked.
 - **A forest match asks for a review.** Maps can mistake shade trees for forest, so a match alone
   does not block a farm.
 
@@ -70,14 +74,19 @@ median of 3 runs (`bench/bench.py`):
 
 | Query | Time |
 | --- | --- |
-| Forest check, whole forests | 5.63 s |
-| Forest check, forests cut up with `ST_Subdivide` | 0.45 s |
-| Overlap check with a GiST index | 1.70 s |
+| Forest check, whole forests | 5.22 s |
+| Forest check, forests cut up with `ST_Subdivide` | 0.34 s |
+| Overlap check with a GiST index | 0.85 s |
 | Overlap check without the index | stopped after 15 s |
 
 An index on whole forests helps little because one bounding box covers thousands of farms, and
 each of them is then compared with every corner. Small pieces let the index rule most of them
-out. Running every check on the list took 14.5 s.
+out.
+
+Running every check on the list takes about 8 s. On a new database it used to take 67 s. The
+planner had no statistics for the locations filled in moments earlier, so for each farm the
+overlap check read tens of thousands of entries from the primary key index. Running `ANALYZE`
+between the two steps fixed it.
 
 ## Limits
 

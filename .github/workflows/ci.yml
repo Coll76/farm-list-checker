@@ -23,4 +23,9 @@ jobs:
       - run: uv run pytest
         env:
           TEST_DATABASE_URL: postgresql://postgres:local@localhost/farmcheck_test
-      - run: docker build -t farmcheck .
+      - name: Follow the README with Docker
+        run: |
+          docker compose up --build --detach --wait
+          docker compose exec -T api farmcheck load-forest /data/sample_forest.geojson
+          curl --fail --data-binary @data/sample.csv 'localhost:8000/farm-lists?name=sample&region=KE'
+          curl --fail localhost:8000/farm-lists/1/ready.geojson
