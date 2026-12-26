@@ -30,7 +30,7 @@ GeoJSON with the property names EU TRACES uses.
 
 ```bash
 docker compose up --build --detach --wait
-docker compose exec api farmcheck load-forest /data/sample_forest.geojson
+docker compose exec api farmcheck load-forest /data/othaya_forest.geojson
 curl --data-binary @data/sample.csv 'localhost:8000/farm-lists?name=sample&region=KE'
 curl 'localhost:8000/farm-lists/1/plots?status=blocked'
 curl 'localhost:8000/farm-lists/1/ready.geojson'
@@ -42,7 +42,7 @@ Or against your own PostGIS database:
 uv sync
 export DATABASE_URL=postgresql://...
 uv run farmcheck migrate
-uv run farmcheck load-forest data/sample_forest.geojson
+uv run farmcheck load-forest data/othaya_forest.geojson
 uv run farmcheck check data/sample.csv
 ```
 
@@ -51,6 +51,19 @@ Tests need a PostGIS database they can write to:
 ```bash
 TEST_DATABASE_URL=postgresql://... uv run pytest
 ```
+
+## Data
+
+`data/othaya_forest.geojson` is real. It was cut from two public maps with
+`scripts/make_forest.py`, which turns the pixels into polygons:
+
+- Forest in 2020: European Commission, Joint Research Centre, Global map of forest cover 2020,
+  version 4.
+- Tree loss from 2021 to 2024: Hansen/UMD/Google/USGS/NASA, Global Forest Change v1.12,
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+The farms in `data/sample.csv` are made up. Some were placed on mapped forest on purpose, so
+they say nothing about real farms there.
 
 ## Design choices
 
@@ -90,8 +103,8 @@ between the two steps fixed it.
 
 ## Limits
 
-- The forest layer in `data/` is made up. Real use needs a real map, such as JRC Global Forest
-  Cover 2020, converted to polygons.
+- The forest map in `data/` covers one small area around Othaya, Kenya. Use
+  `scripts/make_forest.py` to cut out another.
 - Uploads are checked during the request. Large lists would need a queue.
 - There is no login. Do not put it on the open internet as it is.
 - Regions are plain boxes, for Kenya, Uganda and Ethiopia only.

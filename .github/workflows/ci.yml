@@ -26,6 +26,6 @@ jobs:
       - name: Follow the README with Docker
         run: |
           docker compose up --build --detach --wait
-          docker compose exec -T api farmcheck load-forest /data/sample_forest.geojson
+          docker compose exec -T api farmcheck load-forest /data/othaya_forest.geojson
           curl --fail --data-binary @data/sample.csv 'localhost:8000/farm-lists?name=sample&region=KE'
           curl --fail localhost:8000/farm-lists/1/ready.geojson
